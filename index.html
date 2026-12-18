@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>加班记 · 记录每一小时</title>
+  <meta name="description" content="加班记：专为 iPhone 打造的本地离线加班记录与月度加班费汇总工具。">
+  <meta name="theme-color" content="#F7F3ED">
+  <meta name="color-scheme" content="light">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="加班记">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Small inline icon sprite. All UI icons use currentColor. -->
+  <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.8 12 3.5l8.5 7.3"/><path d="M5.5 9.4V20h4.8v-5.7h3.4V20h4.8V9.4"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.2v5l3.2 2"/></symbol>
+    <symbol id="i-yen" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m8.2 7.6 3.8 4.7 3.8-4.7M12 12.3V17M8.7 13.2h6.6M8.7 15.6h6.6"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h8M17 7h3M4 17h3M12 17h8"/><circle cx="14.5" cy="7" r="2.3"/><circle cx="9.5" cy="17" r="2.3"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4.2L19 9.2 14.8 5 4 15.8z"/><path d="m12.9 6.9 4.2 4.2"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.2 7V4.5h5.6V7M6.8 7l.8 12.5h8.8L17.2 7M10 10.5v5.5M14 10.5v5.5"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="m9.5 5 7 7-7 7"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v10M7.5 10.2 12 14.7l4.5-4.5M5 19.5h14"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V5M7.5 8.8 12 4.3l4.5 4.5M5 19.5h14"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19.5 6.8"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 3 20h18z"/><path d="M12 9.5v5M12 17.2v.2"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 10.8V17M12 7.7v.2"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 4.5 4.5"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M6 12v7h12v-7"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5M12 14.5v2.2"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8 3.5v4M16 3.5v4"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.3" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18.5h10.2a3.8 3.8 0 0 0 .4-7.6 5.8 5.8 0 0 0-11.1-1.2A4.5 4.5 0 0 0 7 18.5z"/></symbol>
+  </svg>
+
+  <div class="app" id="app">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand" aria-label="加班记">
+          <span class="brand-mark" aria-hidden="true"><svg class="icon"><use href="#i-clock"></use></svg></span>
+          <span class="brand-name">加班记</span>
+        </div>
+        <div class="topbar-date" id="todayLabel"></div>
+      </div>
+    </header>
+
+    <main id="main" class="main">
+      <section id="view-overview" class="view" aria-label="总览"></section>
+      <section id="view-records" class="view" aria-label="加班记录" hidden></section>
+      <section id="view-pay" class="view" aria-label="月度加班费" hidden></section>
+      <section id="view-settings" class="view" aria-label="设置" hidden></section>
+    </main>
+
+    <!-- Floating timer dock: shown on non-overview tabs while a timer is running. -->
+    <button id="timerDock" class="timer-dock" type="button" data-action="open-timer-sheet" aria-label="查看正在进行的计时" hidden>
+      <span class="timer-dock-left">
+        <span class="pulse-dot" aria-hidden="true"></span>
+        <span class="timer-dock-text">
+          <span class="timer-dock-title">正在计时</span>
+          <span class="timer-dock-meta" id="timerDockMeta"></span>
+        </span>
+      </span>
+      <span class="timer-dock-time" data-live-elapsed>00:00:00</span>
+      <span class="timer-dock-manage">管理</span>
+    </button>
+
+    <nav class="tabbar" aria-label="主导航">
+      <button class="tab is-active" type="button" data-tab="overview" aria-label="总览" aria-current="page">
+        <span class="tab-icon"><svg class="icon"><use href="#i-home"></use></svg></span><span class="tab-label">总览</span>
+      </button>
+      <button class="tab" type="button" data-tab="records" aria-label="加班记录">
+        <span class="tab-icon"><svg class="icon"><use href="#i-clock"></use></svg></span><span class="tab-label">记录</span>
+      </button>
+      <button class="tab" type="button" data-tab="pay" aria-label="月度加班费">
+        <span class="tab-icon"><svg class="icon"><use href="#i-yen"></use></svg></span><span class="tab-label">加班费</span>
+      </button>
+      <button class="tab" type="button" data-tab="settings" aria-label="设置">
+        <span class="tab-icon"><svg class="icon"><use href="#i-settings"></use></svg></span><span class="tab-label">设置</span>
+      </button>
+    </nav>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Add / edit a record -->
+  <div id="recordOverlay" class="overlay" hidden>
+    <section class="sheet record-sheet" role="dialog" aria-modal="true" aria-labelledby="recordSheetTitle" tabindex="-1">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <div>
+          <p class="eyebrow" id="recordSheetEyebrow">添加加班</p>
+          <h2 id="recordSheetTitle">记一笔加班</h2>
+        </div>
+        <button class="icon-btn" type="button" data-action="close-record-sheet" aria-label="关闭记录编辑">
+          <svg class="icon"><use href="#i-close"></use></svg>
+        </button>
+      </div>
+      <form id="recordForm" novalidate autocomplete="off">
+        <div class="sheet-scroll">
+          <label class="field-label" for="recordDate">日期</label>
+          <input id="recordDate" class="input" type="date" autocomplete="off">
+
+          <div class="field-head">
+            <span class="field-label">加班类型</span>
+            <span class="field-hint">法定节假日请手动选择</span>
+          </div>
+          <div class="segmented" id="recordTypeGroup" role="radiogroup" aria-label="加班类型">
+            <button class="segment" type="button" role="radio" aria-checked="true" data-action="set-record-type" data-type="0"><span class="seg-dot" style="background:var(--accent)"></span>工作日</button>
+            <button class="segment" type="button" role="radio" aria-checked="false" data-action="set-record-type" data-type="1"><span class="seg-dot" style="background:var(--green)"></span>休息日</button>
+            <button class="segment" type="button" role="radio" aria-checked="false" data-action="set-record-type" data-type="2"><span class="seg-dot" style="background:#C4576F"></span>节假日</button>
+          </div>
+
+          <div class="field-head">
+            <span class="field-label">起止时间</span>
+            <span class="field-hint">24 小时制 · 跨天自动识别</span>
+          </div>
+          <div class="time-grid">
+            <div>
+              <label class="sr-only" for="recordStart">开始时间</label>
+              <input id="recordStart" class="input time-input" type="time" step="60">
+            </div>
+            <span class="time-sep" aria-hidden="true">至</span>
+            <div>
+              <label class="sr-only" for="recordEnd">结束时间</label>
+              <input id="recordEnd" class="input time-input" type="time" step="60">
+            </div>
+          </div>
+
+          <div class="summary-bar" id="recordSummaryBar">
+            <span class="summary-main">
+              <svg class="icon summary-icon" id="recordSummaryIcon"><use href="#i-clock"></use></svg>
+              <span id="recordSummary">本次加班 2 小时</span>
+            </span>
+            <label class="break-inline" for="recordBreak">休息
+              <input id="recordBreak" class="break-input" type="text" inputmode="numeric" pattern="[0-9]*" value="0" aria-label="休息分钟数">
+              分钟
+            </label>
+          </div>
+
+          <label class="field-label" for="recordTitle">事项 / 项目（选填）</label>
+          <input id="recordTitle" class="input" type="text" maxlength="80" placeholder="例如：版本上线、客户方案" autocomplete="off">
+
+          <label class="field-label" for="recordNote">备注（选填）</label>
+          <textarea id="recordNote" class="input textarea" rows="3" maxlength="500" placeholder="补充说明，例如：处理线上问题、项目复盘"></textarea>
+
+          <p class="sheet-privacy"><svg class="icon"><use href="#i-lock"></use></svg>仅保存在本机，不会上传到网络</p>
+        </div>
+        <div class="sheet-footer">
+          <button class="btn btn-secondary" type="button" data-action="close-record-sheet">取消</button>
+          <button class="btn btn-primary" id="recordSaveBtn" type="submit">保存记录</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <!-- Running timer options -->
+  <div id="timerOverlay" class="overlay" hidden>
+    <section class="sheet timer-sheet" role="dialog" aria-modal="true" aria-labelledby="timerSheetTitle" tabindex="-1">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <div>
+          <p class="eyebrow">快捷计时</p>
+          <h2 id="timerSheetTitle">正在计时</h2>
+        </div>
+        <button class="icon-btn" type="button" data-action="close-timer-sheet" aria-label="关闭计时面板">
+          <svg class="icon"><use href="#i-close"></use></svg>
+        </button>
+      </div>
+      <div class="timer-sheet-time" data-live-elapsed>00:00:00</div>
+      <p class="timer-sheet-meta" id="timerSheetMeta"></p>
+      <div class="timer-sheet-tip">离开或关掉程序都不影响计时，回来后可以继续记录。</div>
+      <div class="timer-sheet-actions">
+        <button class="btn btn-primary btn-block" type="button" data-action="stop-timer">结束并保存</button>
+        <div class="row-actions">
+          <button class="btn btn-danger-ghost btn-block" type="button" data-action="abandon-timer">放弃本次计时</button>
+          <button class="btn btn-secondary btn-block" type="button" data-action="close-timer-sheet">继续计时</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Generic confirm / info dialog -->
+  <div id="confirmOverlay" class="overlay overlay-top" hidden>
+    <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
+      <div class="confirm-head">
+        <span class="confirm-icon" id="confirmIcon"><svg class="icon"><use href="#i-alert"></use></svg></span>
+        <h2 id="confirmTitle">请确认</h2>
+      </div>
+      <p class="confirm-message" id="confirmMessage"></p>
+      <div class="dialog-actions">
+        <button class="btn btn-secondary" id="confirmCancel" type="button">取消</button>
+        <button class="btn btn-primary" id="confirmOk" type="button">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <input id="importFile" type="file" accept=".json,application/json" hidden>
+
+  <noscript>
+    <div class="noscript">加班记需要启用 JavaScript 才能使用。请在浏览器设置中允许 JavaScript 后刷新页面。</div>
+  </noscript>
+  <script src="app.js"></script>
+</body>
+</html>
