@@ -4,7 +4,7 @@
   const STORAGE_KEY = 'overtimeTrackerIosDataV1';
   const BACKUP_KEY = STORAGE_KEY + ':bak';
   const SNAPSHOT_KEY = STORAGE_KEY + ':snapshots';
-  const APP_VERSION = '1.1.0';
+  const APP_VERSION = '1.2.0';
   const TYPE_NAMES = ['工作日', '休息日', '节假日'];
   const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
@@ -187,7 +187,7 @@
   }
 
   function defaultSettings() {
-    return { hourlyRate: 0, workdayMultiplier: 1.5, restDayMultiplier: 2, holidayMultiplier: 3 };
+    return { hourlyRate: 0, workdayMultiplier: 1.5, restDayMultiplier: 2, holidayMultiplier: 3, discardUnderHalfHour: false };
   }
 
   function defaultState() {
@@ -215,6 +215,8 @@
     out.settings.workdayMultiplier = bounded(field(settingsRaw, 'workdayMultiplier', 'WorkdayMultiplier'), 1.5, 0, 20);
     out.settings.restDayMultiplier = bounded(field(settingsRaw, 'restDayMultiplier', 'RestDayMultiplier'), 2, 0, 20);
     out.settings.holidayMultiplier = bounded(field(settingsRaw, 'holidayMultiplier', 'HolidayMultiplier'), 3, 0, 20);
+    const discardFlag = field(settingsRaw, 'discardUnderHalfHour', 'DiscardUnderHalfHour');
+    out.settings.discardUnderHalfHour = discardFlag === true || discardFlag === 'true' || discardFlag === 1 || discardFlag === '1';
 
     const ids = new Set();
     for (const r of recordsRaw) {
@@ -261,6 +263,14 @@
     return Math.max(0, Math.round((e - s) / 60000) - (record.breakMinutes || 0));
   }
 
+  // "不足半小时部分舍去" applies to each record after the break is deducted:
+  // 20 → 0, 45 → 30, 80 → 60, 130 → 120 minutes. When off, countedMinutes === recordMinutes.
+  function countedMinutes(record, settings = state.settings) {
+    const actual = recordMinutes(record);
+    if (!settings || !settings.discardUnderHalfHour) return actual;
+    return Math.floor(actual / 30) * 30;
+  }
+
   function multiplierFor(settings, type) {
     if (type === 1) return settings.restDayMultiplier;
     if (type === 2) return settings.holidayMultiplier;
@@ -269,7 +279,7 @@
 
   function calcPay(record, settings = state.settings) {
     if (!settings || !(settings.hourlyRate > 0)) return 0;
-    return round2(settings.hourlyRate * (recordMinutes(record) / 60) * multiplierFor(settings, record.type));
+    return round2(settings.hourlyRate * (countedMinutes(record, settings) / 60) * multiplierFor(settings, record.type));
   }
 
   function sortNewest(records) {
@@ -287,14 +297,14 @@
       if (!s || s.getFullYear() !== year || s.getMonth() + 1 !== month) continue;
       result.records.push(record);
       result.count++;
-      const minutes = recordMinutes(record);
+      const minutes = countedMinutes(record, state.settings);
       const pay = calcPay(record);
       result.totalMinutes += minutes;
       result.totalPay = round2(result.totalPay + pay);
       if (record.type === 1) { result.restDayMinutes += minutes; result.restDayPay = round2(result.restDayPay + pay); }
       else if (record.type === 2) { result.holidayMinutes += minutes; result.holidayPay = round2(result.holidayPay + pay); }
       else { result.workdayMinutes += minutes; result.workdayPay = round2(result.workdayPay + pay); }
-      if (!result.longest || minutes > recordMinutes(result.longest)) result.longest = record;
+      if (!result.longest || minutes > countedMinutes(result.longest, state.settings)) result.longest = record;
     }
     result.averageMinutes = result.count ? result.totalMinutes / result.count : 0;
     result.records = sortNewest(result.records);
@@ -310,7 +320,7 @@
       const month = s.getMonth() + 1;
       if (!buckets[month]) buckets[month] = { year, month, count: 0, totalMinutes: 0, workdayPay: 0, restDayPay: 0, holidayPay: 0, totalPay: 0 };
       const bucket = buckets[month];
-      const minutes = recordMinutes(record);
+      const minutes = countedMinutes(record, state.settings);
       const pay = calcPay(record);
       bucket.count++;
       bucket.totalMinutes += minutes;
@@ -449,7 +459,7 @@
     return `<button class="mini-record" type="button" data-action="edit-record" data-id="${esc(record.id)}" aria-label="编辑 ${esc(title || '未填写事项')}">
       <span class="date-badge"><span class="day">${pad(s.getDate())}</span><span class="month">${s.getMonth() + 1}月</span></span>
       <span class="mini-main"><span class="mini-title ${title ? '' : 'is-empty'}">${esc(title || '未填写事项')}</span><span class="mini-meta">${typeName(record.type)} · ${esc(recordRangeLabel(record))}</span></span>
-      <span class="mini-hours">${formatHoursShort(recordMinutes(record))}</span>
+      <span class="mini-hours">${formatHoursShort(countedMinutes(record))}</span>
     </button>`;
   }
 
@@ -466,7 +476,7 @@
     const payText = hasRate ? formatMoney(summary.totalPay) : '—';
     const payValueClass = hasRate ? statValueClass(payText) : '';
     const totalText = formatCompactHours(summary.totalMinutes);
-    const longestText = summary.longest ? formatCompactHours(recordMinutes(summary.longest)) : '0';
+    const longestText = summary.longest ? formatCompactHours(countedMinutes(summary.longest)) : '0';
     const longestSub = summary.longest ? `${parseLocal(summary.longest.start).getMonth() + 1}月${parseLocal(summary.longest.start).getDate()}日 · ${typeName(summary.longest.type)}` : '记录后自动统计';
     const countSub = summary.count === 0 ? '还没有加班记录' : `平均每次 ${formatNumber(summary.averageMinutes / 60, 1)} 小时`;
     const paySub = hasRate ? `按小时基数 ¥${formatNumber(settings.hourlyRate)} 估算` : '设置时薪后自动估算';
@@ -600,16 +610,20 @@
   function recordCardHtml(record) {
     const s = parseLocal(record.start);
     const title = (record.title || '').trim();
-    const minutes = recordMinutes(record);
+    const actualMinutes = recordMinutes(record);
+    const minutes = countedMinutes(record);
+    const rounded = minutes !== actualMinutes;
     const payHtml = state.settings.hourlyRate > 0 ? `<span class="record-pay">≈ ${formatMoney(calcPay(record))}</span>` : '';
     const note = (record.note || '').trim();
+    const roundedNote = rounded ? `<span class="record-rule">实际 ${formatDuration(actualMinutes)} · 舍去 ${formatDuration(actualMinutes - minutes)}</span>` : '';
     return `<article class="record-card">
       <button class="record-open" type="button" data-action="edit-record" data-id="${esc(record.id)}" aria-label="编辑记录：${esc(title || '未填写事项')}">
         <span class="date-badge"><span class="day">${pad(s.getDate())}</span><span class="month">${s.getMonth() + 1}月</span></span>
         <span class="record-info">
           <span class="record-title ${title ? '' : 'is-empty'}">${esc(title || '未填写事项')}</span>
           <span class="record-meta">${typeName(record.type)} · ${esc(recordRangeLabel(record))}</span>
-          <span class="record-subline">${formatDuration(minutes)}${payHtml}</span>
+          <span class="record-subline">${rounded ? '计入 ' : ''}${formatDuration(minutes)}${payHtml}</span>
+          ${roundedNote}
           ${note ? `<span class="record-note">${esc(note.replace(/\s+/g, ' '))}</span>` : ''}
         </span>
       </button>
@@ -622,7 +636,7 @@
 
   function updateRecordsList() {
     const filtered = getFilteredRecords();
-    const totalMinutes = filtered.reduce((sum, record) => sum + recordMinutes(record), 0);
+    const totalMinutes = filtered.reduce((sum, record) => sum + countedMinutes(record), 0);
     const hasFilter = ui.records.month !== 'all' || ui.records.type !== 'all' || ui.records.search.trim() !== '';
     const summary = $('#recordsSummary');
     if (summary) {
@@ -703,8 +717,9 @@
     const payClass = hasRate ? statValueClass(payText) : '';
     const currentYear = now.getFullYear();
 
+    const roundNote = settings.discardUnderHalfHour ? ' · 不足半小时部分舍去' : '';
     const rateHtml = hasRate
-      ? `<div class="rate-strip"><span class="rate-icon">¥</span><span class="rate-text">当前计薪 · 小时基数 ¥${formatNumber(settings.hourlyRate)} / 小时 · 工作日 ×${formatNumber(settings.workdayMultiplier)} · 休息日 ×${formatNumber(settings.restDayMultiplier)} · 节假日 ×${formatNumber(settings.holidayMultiplier)}</span><button class="btn-link" type="button" data-action="go-settings">修改计薪设置</button></div>`
+      ? `<div class="rate-strip"><span class="rate-icon">¥</span><span class="rate-text">当前计薪 · 小时基数 ¥${formatNumber(settings.hourlyRate)} / 小时 · 工作日 ×${formatNumber(settings.workdayMultiplier)} · 休息日 ×${formatNumber(settings.restDayMultiplier)} · 节假日 ×${formatNumber(settings.holidayMultiplier)}${roundNote}</span><button class="btn-link" type="button" data-action="go-settings">修改计薪设置</button></div>`
       : `<div class="rate-strip is-warn"><span class="rate-icon">¥</span><span class="rate-text">尚未设置小时工资基数，填写后才能汇总每月加班费。</span><button class="btn btn-primary btn-sm" type="button" data-action="go-settings">去设置时薪</button></div>`;
 
     let bodyHtml;
@@ -764,6 +779,16 @@
             <div class="field"><label class="field-label" for="setHoliday">节假日倍率</label><input id="setHoliday" class="input" type="text" inputmode="decimal" value="${esc(formatNumber(s.holidayMultiplier))}" autocomplete="off"></div>
           </div>
         </div>
+        <label class="switch-row" for="setRoundDown">
+          <span class="switch-copy">
+            <span class="switch-title">不足半小时部分舍去</span>
+            <span class="switch-desc">开启后，每条记录按整半小时计入加班：2 小时 20 分计 2 小时，45 分钟计 30 分钟，不足 30 分钟计 0。关闭则按实际分钟计算。</span>
+          </span>
+          <span class="switch-wrap">
+            <input id="setRoundDown" class="switch-input" type="checkbox" ${s.discardUnderHalfHour ? 'checked' : ''}>
+            <span class="switch" aria-hidden="true"></span>
+          </span>
+        </label>
         <p class="settings-preview" id="settingsPreview"></p>
         <p class="form-error" id="settingsError" role="alert"></p>
         <button class="btn btn-primary btn-block settings-save" type="submit">${icon('check')}保存设置</button>
@@ -1011,6 +1036,8 @@
     }
     bar.classList.remove('is-error');
     let text = `本次加班 ${formatDuration(result.netMinutes)}`;
+    const counted = state.settings.discardUnderHalfHour ? Math.floor(result.netMinutes / 30) * 30 : result.netMinutes;
+    if (counted !== result.netMinutes) text += ` · 计入 ${formatDuration(counted)}`;
     if (result.daySpan === 1) text += ' · 次日结束';
     else if (result.daySpan > 1) text += ` · 跨 ${result.daySpan + 1} 天`;
     summary.textContent = text;
@@ -1206,7 +1233,7 @@
   }
 
   function buildRecordsCsv(records, settings) {
-    let out = '\uFEFF' + csvLine(['日期', '星期', '开始时间', '结束时间', '时长(小时)', '休息(分钟)', '类型', '事项', '备注', '小时工资基数(元/小时)', '倍率', '折算加班费(元)']);
+    let out = '\uFEFF' + csvLine(['日期', '星期', '开始时间', '结束时间', '实际时长(小时)', '计入时长(小时)', '休息(分钟)', '类型', '事项', '备注', '小时工资基数(元/小时)', '倍率', '折算加班费(元)']);
     const ordered = records.slice().sort((a, b) => (parseLocal(a.start) - parseLocal(b.start)) || (a.createdAt || '').localeCompare(b.createdAt || ''));
     for (const record of ordered) {
       const s = parseLocal(record.start);
@@ -1217,7 +1244,8 @@
       else if (span > 1) endLabel = `第${span + 1}天 ` + endLabel;
       out += csvLine([
         dateInputValue(s), weekdayName(s), timeInputValue(s), endLabel,
-        (recordMinutes(record) / 60).toFixed(2), String(record.breakMinutes || 0), typeName(record.type),
+        (recordMinutes(record) / 60).toFixed(2), (countedMinutes(record, settings) / 60).toFixed(2),
+        String(record.breakMinutes || 0), typeName(record.type),
         record.title || '', record.note || '',
         formatNumber(settings.hourlyRate), formatNumber(multiplierFor(settings, record.type)), calcPay(record, settings).toFixed(2)
       ]);
@@ -1441,7 +1469,16 @@
       if (value < 0 || value > 20) return { valid: false, error: `${label}应在 0 到 20 之间。`, field: id };
       values[id] = value;
     }
-    return { valid: true, settings: { hourlyRate: rate, workdayMultiplier: values.setWorkday, restDayMultiplier: values.setRest, holidayMultiplier: values.setHoliday } };
+    return {
+      valid: true,
+      settings: {
+        hourlyRate: rate,
+        workdayMultiplier: values.setWorkday,
+        restDayMultiplier: values.setRest,
+        holidayMultiplier: values.setHoliday,
+        discardUnderHalfHour: $('#setRoundDown').checked
+      }
+    };
   }
 
   function updateSettingsPreview() {
@@ -1450,9 +1487,12 @@
     const result = readSettingsForm();
     if (!result.valid) { preview.textContent = '填写完成后可在这里预览小时加班费'; return; }
     const s = result.settings;
-    if (s.hourlyRate <= 0) preview.textContent = '填写小时工资基数后，将自动估算加班费';
-    else if (s.workdayMultiplier <= 0) preview.textContent = '工作日倍率为 0，不计入工作日加班费';
-    else preview.textContent = `工作日加班 1 小时，预计 ${formatMoney(s.hourlyRate * s.workdayMultiplier)}`;
+    let text;
+    if (s.hourlyRate <= 0) text = '填写小时工资基数后，将自动估算加班费';
+    else if (s.workdayMultiplier <= 0) text = '工作日倍率为 0，不计入工作日加班费';
+    else text = `工作日加班 1 小时，预计 ${formatMoney(s.hourlyRate * s.workdayMultiplier)}`;
+    if (s.discardUnderHalfHour) text += ' · 已开启不足半小时部分舍去';
+    preview.textContent = text;
   }
 
   function saveSettingsForm() {
@@ -1559,13 +1599,14 @@
         const d = parseDateInput(target.value);
         if (d) setSheetType(recommendedType(d));
       }
+      else if (target.id === 'setRoundDown') updateSettingsPreview();
     });
 
     document.addEventListener('input', (event) => {
       const target = event.target;
       if (target.id === 'recordSearch') { ui.records.search = target.value; updateRecordsList(); }
       else if (['recordStart', 'recordEnd', 'recordBreak'].includes(target.id)) updateRecordSummary();
-      else if (['setHourlyRate', 'setWorkday', 'setRest', 'setHoliday'].includes(target.id)) updateSettingsPreview();
+      else if (['setHourlyRate', 'setWorkday', 'setRest', 'setHoliday', 'setRoundDown'].includes(target.id)) updateSettingsPreview();
     });
 
     document.addEventListener('search', (event) => {
@@ -1639,7 +1680,7 @@
 
   // Expose a tiny test surface only when explicitly requested; the production UI is untouched.
   if (typeof window !== 'undefined' && window.__OVERTIME_TEST__) {
-    window.__overtimeTest = { normalizeState, summarizeMonth, summarizeYearPay, summarizeYearPayWith: null, recordMinutes, calcPay, niceMaxMinutes, buildRecordsCsv, buildPayCsv, getState: () => state, setState: (next) => { state = next; } };
+    window.__overtimeTest = { normalizeState, summarizeMonth, summarizeYearPay, recordMinutes, countedMinutes, calcPay, niceMaxMinutes, buildRecordsCsv, buildPayCsv, getState: () => state, setState: (next) => { state = next; } };
   }
 
   init();

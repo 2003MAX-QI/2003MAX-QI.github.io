@@ -1,5 +1,5 @@
 /* 加班记 PWA service worker — offline shell for the static app. */
-const CACHE_VERSION = 'overtime-ios-1.1.0-r2';
+const CACHE_VERSION = 'overtime-ios-1.2.0-r1';
 const APP_SHELL = [
   './',
   './index.html',
@@ -15,7 +15,9 @@ const APP_SHELL = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_VERSION)
-      .then((cache) => cache.addAll(APP_SHELL))
+      // Bypass the browser HTTP cache so a newly deployed version is not filled
+      // with stale app.js/styles.css copies from GitHub Pages' 10-minute cache.
+      .then((cache) => cache.addAll(APP_SHELL.map((url) => new Request(url, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
   );
 });
