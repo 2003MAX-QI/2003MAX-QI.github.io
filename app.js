@@ -4,7 +4,7 @@
   const STORAGE_KEY = 'overtimeTrackerIosDataV1';
   const BACKUP_KEY = STORAGE_KEY + ':bak';
   const SNAPSHOT_KEY = STORAGE_KEY + ':snapshots';
-  const APP_VERSION = '1.2.0';
+  const APP_VERSION = '1.3.0';
   const TYPE_NAMES = ['工作日', '休息日', '节假日'];
   const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
@@ -312,13 +312,13 @@
   }
 
   function summarizeYearPay(year) {
-    const summary = { year, totalCount: 0, totalMinutes: 0, workdayPay: 0, restDayPay: 0, holidayPay: 0, totalPay: 0, months: [] };
+    const summary = { year, totalCount: 0, totalMinutes: 0, workdayMinutes: 0, restDayMinutes: 0, holidayMinutes: 0, workdayPay: 0, restDayPay: 0, holidayPay: 0, totalPay: 0, months: [] };
     const buckets = {};
     for (const record of state.records) {
       const s = parseLocal(record.start);
       if (!s || s.getFullYear() !== year) continue;
       const month = s.getMonth() + 1;
-      if (!buckets[month]) buckets[month] = { year, month, count: 0, totalMinutes: 0, workdayPay: 0, restDayPay: 0, holidayPay: 0, totalPay: 0 };
+      if (!buckets[month]) buckets[month] = { year, month, count: 0, totalMinutes: 0, workdayMinutes: 0, restDayMinutes: 0, holidayMinutes: 0, workdayPay: 0, restDayPay: 0, holidayPay: 0, totalPay: 0 };
       const bucket = buckets[month];
       const minutes = countedMinutes(record, state.settings);
       const pay = calcPay(record);
@@ -328,9 +328,16 @@
       summary.totalCount++;
       summary.totalMinutes += minutes;
       summary.totalPay = round2(summary.totalPay + pay);
-      if (record.type === 1) { bucket.restDayPay = round2(bucket.restDayPay + pay); summary.restDayPay = round2(summary.restDayPay + pay); }
-      else if (record.type === 2) { bucket.holidayPay = round2(bucket.holidayPay + pay); summary.holidayPay = round2(summary.holidayPay + pay); }
-      else { bucket.workdayPay = round2(bucket.workdayPay + pay); summary.workdayPay = round2(summary.workdayPay + pay); }
+      if (record.type === 1) {
+        bucket.restDayMinutes += minutes; summary.restDayMinutes += minutes;
+        bucket.restDayPay = round2(bucket.restDayPay + pay); summary.restDayPay = round2(summary.restDayPay + pay);
+      } else if (record.type === 2) {
+        bucket.holidayMinutes += minutes; summary.holidayMinutes += minutes;
+        bucket.holidayPay = round2(bucket.holidayPay + pay); summary.holidayPay = round2(summary.holidayPay + pay);
+      } else {
+        bucket.workdayMinutes += minutes; summary.workdayMinutes += minutes;
+        bucket.workdayPay = round2(bucket.workdayPay + pay); summary.workdayPay = round2(summary.workdayPay + pay);
+      }
     }
     for (let m = 1; m <= 12; m++) if (buckets[m]) summary.months.push(buckets[m]);
     return summary;
@@ -692,13 +699,15 @@
   function monthPayCardHtml(monthSummary, year, hasRate) {
     const money = (value) => hasRate ? formatMoney(value) : '—';
     const zero = (value) => value === 0;
+    const hours = (minutes) => `${formatCompactHours(minutes)}<span class="breakdown-unit">小时</span>`;
+    const hoursClass = (minutes) => `breakdown-hours${zero(minutes) ? ' is-zero' : ''}`;
     return `<button class="month-card" type="button" data-action="pay-month-detail" data-month="${monthSummary.month}" aria-label="查看 ${monthSummary.month} 月加班明细">
       <span class="month-card-top"><span class="month-name">${monthSummary.month}月<span class="month-year">${year}年</span></span><span class="month-total ${hasRate ? '' : 'is-none'}">${money(monthSummary.totalPay)}</span></span>
       <span class="month-metrics">${formatCompactHours(monthSummary.totalMinutes)} 小时 · ${monthSummary.count} 次</span>
       <span class="month-breakdown">
-        <span class="breakdown-item"><span class="breakdown-label">工作日</span><span class="breakdown-value c-work ${zero(monthSummary.workdayPay) ? 'is-zero' : ''}">${money(monthSummary.workdayPay)}</span></span>
-        <span class="breakdown-item"><span class="breakdown-label">休息日</span><span class="breakdown-value c-rest ${zero(monthSummary.restDayPay) ? 'is-zero' : ''}">${money(monthSummary.restDayPay)}</span></span>
-        <span class="breakdown-item"><span class="breakdown-label">节假日</span><span class="breakdown-value c-holiday ${zero(monthSummary.holidayPay) ? 'is-zero' : ''}">${money(monthSummary.holidayPay)}</span></span>
+        <span class="breakdown-item" data-kind="workday"><span class="breakdown-label">工作日</span><span class="${hoursClass(monthSummary.workdayMinutes)}">${hours(monthSummary.workdayMinutes)}</span><span class="breakdown-value c-work ${zero(monthSummary.workdayPay) ? 'is-zero' : ''}">${money(monthSummary.workdayPay)}</span></span>
+        <span class="breakdown-item" data-kind="restday"><span class="breakdown-label">休息日</span><span class="${hoursClass(monthSummary.restDayMinutes)}">${hours(monthSummary.restDayMinutes)}</span><span class="breakdown-value c-rest ${zero(monthSummary.restDayPay) ? 'is-zero' : ''}">${money(monthSummary.restDayPay)}</span></span>
+        <span class="breakdown-item" data-kind="holiday"><span class="breakdown-label">节假日</span><span class="${hoursClass(monthSummary.holidayMinutes)}">${hours(monthSummary.holidayMinutes)}</span><span class="breakdown-value c-holiday ${zero(monthSummary.holidayPay) ? 'is-zero' : ''}">${money(monthSummary.holidayPay)}</span></span>
       </span>
       <span class="month-footer">查看 ${monthSummary.month} 月明细 ${icon('right')}</span>
     </button>`;
@@ -1254,13 +1263,13 @@
   }
 
   function buildPayCsv(summary, settings) {
-    let out = '\uFEFF' + csvLine(['年份', '月份', '加班次数', '加班时长(小时)', '工作日加班费(元)', '休息日加班费(元)', '节假日加班费(元)', '预计加班费合计(元)', '小时工资基数(元/小时)']);
+    let out = '\uFEFF' + csvLine(['年份', '月份', '加班次数', '加班时长(小时)', '工作日加班时长(小时)', '休息日加班时长(小时)', '节假日加班时长(小时)', '工作日加班费(元)', '休息日加班费(元)', '节假日加班费(元)', '预计加班费合计(元)', '小时工资基数(元/小时)']);
     const year = String(summary.year);
     const rate = formatNumber(settings.hourlyRate);
     for (const month of summary.months) {
-      out += csvLine([year, month.month + '月', String(month.count), (month.totalMinutes / 60).toFixed(2), month.workdayPay.toFixed(2), month.restDayPay.toFixed(2), month.holidayPay.toFixed(2), month.totalPay.toFixed(2), rate]);
+      out += csvLine([year, month.month + '月', String(month.count), (month.totalMinutes / 60).toFixed(2), (month.workdayMinutes / 60).toFixed(2), (month.restDayMinutes / 60).toFixed(2), (month.holidayMinutes / 60).toFixed(2), month.workdayPay.toFixed(2), month.restDayPay.toFixed(2), month.holidayPay.toFixed(2), month.totalPay.toFixed(2), rate]);
     }
-    out += csvLine([year, '年度合计', String(summary.totalCount), (summary.totalMinutes / 60).toFixed(2), summary.workdayPay.toFixed(2), summary.restDayPay.toFixed(2), summary.holidayPay.toFixed(2), summary.totalPay.toFixed(2), rate]);
+    out += csvLine([year, '年度合计', String(summary.totalCount), (summary.totalMinutes / 60).toFixed(2), (summary.workdayMinutes / 60).toFixed(2), (summary.restDayMinutes / 60).toFixed(2), (summary.holidayMinutes / 60).toFixed(2), summary.workdayPay.toFixed(2), summary.restDayPay.toFixed(2), summary.holidayPay.toFixed(2), summary.totalPay.toFixed(2), rate]);
     return out;
   }
 
