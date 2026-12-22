@@ -1,5 +1,5 @@
 /* 加班记 PWA service worker — offline shell for the static app. */
-const CACHE_VERSION = 'overtime-ios-2.0.0-r1';
+const CACHE_VERSION = 'overtime-ios-2.1.0-r1';
 const APP_SHELL = [
   './',
   './index.html',

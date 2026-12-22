@@ -43,6 +43,7 @@
     <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8 3.5v4M16 3.5v4"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.3" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18.5h10.2a3.8 3.8 0 0 0 .4-7.6 5.8 5.8 0 0 0-11.1-1.2A4.5 4.5 0 0 0 7 18.5z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></symbol>
   </svg>
 
   <div class="app" id="app">
@@ -150,97 +151,6 @@
         <div class="sheet-footer">
           <button class="btn btn-secondary" type="button" data-action="close-record-sheet">取消</button>
           <button class="btn btn-primary" id="recordSaveBtn" type="submit">保存记录</button>
-        </div>
-      </form>
-    </section>
-  </div>
-
-  <!-- Batch add records -->
-  <div id="batchOverlay" class="overlay" hidden>
-    <section class="sheet batch-sheet" role="dialog" aria-modal="true" aria-labelledby="batchSheetTitle" tabindex="-1">
-      <div class="sheet-handle" aria-hidden="true"></div>
-      <div class="sheet-head">
-        <div>
-          <p class="eyebrow">批量补记</p>
-          <h2 id="batchSheetTitle">一次补记多天</h2>
-        </div>
-        <button class="icon-btn" type="button" data-action="close-batch-sheet" aria-label="关闭批量补记">
-          <svg class="icon"><use href="#i-close"></use></svg>
-        </button>
-      </div>
-      <form id="batchForm" novalidate autocomplete="off">
-        <div class="sheet-scroll">
-          <div class="field-head">
-            <span class="field-label">日期范围</span>
-            <span class="field-hint">最多 100 条 · 不能晚于今天</span>
-          </div>
-          <div class="batch-dates">
-            <div><label class="sr-only" for="batchStartDate">开始日期</label><input id="batchStartDate" class="input" type="date" autocomplete="off"></div>
-            <span class="time-sep" aria-hidden="true">至</span>
-            <div><label class="sr-only" for="batchEndDate">结束日期</label><input id="batchEndDate" class="input" type="date" autocomplete="off"></div>
-          </div>
-
-          <div class="field-head">
-            <span class="field-label">重复星期</span>
-            <span class="field-hint">只补记选中的星期</span>
-          </div>
-          <div class="weekday-picker" id="batchWeekdays" role="group" aria-label="选择要补记的星期">
-            <button class="weekday-chip is-active" type="button" data-action="toggle-batch-weekday" data-weekday="1" aria-pressed="true" aria-label="周一">一</button>
-            <button class="weekday-chip is-active" type="button" data-action="toggle-batch-weekday" data-weekday="2" aria-pressed="true" aria-label="周二">二</button>
-            <button class="weekday-chip is-active" type="button" data-action="toggle-batch-weekday" data-weekday="3" aria-pressed="true" aria-label="周三">三</button>
-            <button class="weekday-chip is-active" type="button" data-action="toggle-batch-weekday" data-weekday="4" aria-pressed="true" aria-label="周四">四</button>
-            <button class="weekday-chip is-active" type="button" data-action="toggle-batch-weekday" data-weekday="5" aria-pressed="true" aria-label="周五">五</button>
-            <button class="weekday-chip is-active" type="button" data-action="toggle-batch-weekday" data-weekday="6" aria-pressed="true" aria-label="周六">六</button>
-            <button class="weekday-chip is-active" type="button" data-action="toggle-batch-weekday" data-weekday="0" aria-pressed="true" aria-label="周日">日</button>
-          </div>
-          <div class="weekday-presets">
-            <button class="btn-link" type="button" data-action="batch-weekday-preset" data-preset="workdays">工作日</button>
-            <button class="btn-link" type="button" data-action="batch-weekday-preset" data-preset="weekend">周末</button>
-            <button class="btn-link" type="button" data-action="batch-weekday-preset" data-preset="all">全部</button>
-          </div>
-
-          <div class="field-head">
-            <span class="field-label">加班类型</span>
-            <span class="field-hint">同一类型应用到每一条</span>
-          </div>
-          <div class="segmented" id="batchTypeGroup" role="radiogroup" aria-label="批量补记的加班类型">
-            <button class="segment is-active" type="button" role="radio" aria-checked="true" data-action="set-batch-type" data-type="0"><span class="seg-dot" style="background:var(--accent)"></span>工作日</button>
-            <button class="segment" type="button" role="radio" aria-checked="false" data-action="set-batch-type" data-type="1"><span class="seg-dot" style="background:var(--green)"></span>休息日</button>
-            <button class="segment" type="button" role="radio" aria-checked="false" data-action="set-batch-type" data-type="2"><span class="seg-dot" style="background:#C4576F"></span>节假日</button>
-          </div>
-
-          <div class="field-head">
-            <span class="field-label">起止时间</span>
-            <span class="field-hint">24 小时制 · 跨天自动识别</span>
-          </div>
-          <div class="time-grid">
-            <div><label class="sr-only" for="batchStart">开始时间</label><input id="batchStart" class="input time-input" type="time" step="60"></div>
-            <span class="time-sep" aria-hidden="true">至</span>
-            <div><label class="sr-only" for="batchEnd">结束时间</label><input id="batchEnd" class="input time-input" type="time" step="60"></div>
-          </div>
-
-          <div class="summary-bar" id="batchSummaryBar">
-            <span class="summary-main">
-              <svg class="icon summary-icon" id="batchSummaryIcon"><use href="#i-clock"></use></svg>
-              <span id="batchSummary">将新增 1 条 · 每条 2 小时</span>
-            </span>
-            <label class="break-inline" for="batchBreak">休息
-              <input id="batchBreak" class="break-input" type="text" inputmode="numeric" pattern="[0-9]*" value="0" aria-label="每条记录的休息分钟数">
-              分钟
-            </label>
-          </div>
-
-          <label class="field-label" for="batchTitle">事项 / 项目（选填）</label>
-          <input id="batchTitle" class="input" type="text" maxlength="80" placeholder="例如：版本上线、客户方案" autocomplete="off">
-
-          <label class="field-label" for="batchNote">备注（选填）</label>
-          <textarea id="batchNote" class="input textarea" rows="2" maxlength="500" placeholder="会写入本次补记的每一条记录"></textarea>
-
-          <p class="batch-hint"><svg class="icon"><use href="#i-info"></use></svg>已有的记录会保留，同一天可以有多笔；重复星期只在所选日期范围内生效。</p>
-        </div>
-        <div class="sheet-footer">
-          <button class="btn btn-secondary" type="button" data-action="close-batch-sheet">取消</button>
-          <button class="btn btn-primary" id="batchSaveBtn" type="submit">保存 1 条</button>
         </div>
       </form>
     </section>
