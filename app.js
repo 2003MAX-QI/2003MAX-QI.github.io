@@ -4,7 +4,11 @@
   const STORAGE_KEY = 'overtimeTrackerIosDataV1';
   const BACKUP_KEY = STORAGE_KEY + ':bak';
   const SNAPSHOT_KEY = STORAGE_KEY + ':snapshots';
-  const APP_VERSION = '1.4.0';
+  const LAST_BACKUP_KEY = STORAGE_KEY + ':lastBackupAt';
+  const BACKUP_REMINDER_KEY = STORAGE_KEY + ':lastBackupReminderAt';
+  const APP_VERSION = '2.0.0';
+  const BATCH_LIMIT = 100;
+  const BACKUP_REMINDER_DAYS = 30;
   const TYPE_NAMES = ['工作日', '休息日', '节假日'];
   const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
@@ -19,6 +23,7 @@
     return { open: false, mode: 'new', editingId: null, selectedType: 0, endDayOffset: 0 };
   }
   let recordSheet = freshRecordSheet();
+  let batchSheet = { selectedType: 0 };
 
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
@@ -159,6 +164,51 @@
 
   function fileStamp(date) {
     return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`;
+  }
+
+  function readLocalTimestamp(key) {
+    try {
+      const value = Number(localStorage.getItem(key));
+      return Number.isFinite(value) && value > 0 ? value : 0;
+    } catch (error) { return 0; }
+  }
+
+  function writeLocalTimestamp(key, value) {
+    try { localStorage.setItem(key, String(value)); } catch (error) { /* reminder metadata is optional */ }
+  }
+
+  function formatBackupAge(now = Date.now()) {
+    const last = readLocalTimestamp(LAST_BACKUP_KEY);
+    if (!last) return '从未备份';
+    const days = Math.floor(Math.max(0, now - last) / 86400000);
+    return days <= 0 ? '今天' : `${days} 天前`;
+  }
+
+  function isBackupOverdue(now = Date.now()) {
+    const last = readLocalTimestamp(LAST_BACKUP_KEY);
+    return !last || now - last > BACKUP_REMINDER_DAYS * 86400000;
+  }
+
+  function shouldRemindBackup(now = Date.now()) {
+    if (!state || state.records.length === 0 || !isBackupOverdue(now)) return false;
+    const remindedAt = readLocalTimestamp(BACKUP_REMINDER_KEY);
+    return !remindedAt || now - remindedAt >= BACKUP_REMINDER_DAYS * 86400000;
+  }
+
+  function markBackupReminderShown(now = Date.now()) {
+    writeLocalTimestamp(BACKUP_REMINDER_KEY, now);
+  }
+
+  function recordBackupSuccess(now = Date.now()) {
+    writeLocalTimestamp(LAST_BACKUP_KEY, now);
+    writeLocalTimestamp(BACKUP_REMINDER_KEY, now);
+  }
+
+  function clearBackupMeta() {
+    try {
+      localStorage.removeItem(LAST_BACKUP_KEY);
+      localStorage.removeItem(BACKUP_REMINDER_KEY);
+    } catch (error) { /* ignore optional metadata */ }
   }
 
   function niceMaxMinutes(maxMinutes) {
@@ -379,6 +429,37 @@
     return `<span class="date-badge"><span class="date-top"><span class="day">${pad(date.getDate())}</span><span class="weekday">${weekdayName(date)}</span></span><span class="month">${date.getMonth() + 1}月</span></span>`;
   }
 
+  function monthCalendar(year, month, records) {
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const firstWeekday = new Date(year, month - 1, 1).getDay();
+    const leading = (firstWeekday + 6) % 7; // Monday-first grid
+    const marks = new Map();
+    for (const record of records) {
+      const s = parseLocal(record.start);
+      if (!s || s.getFullYear() !== year || s.getMonth() + 1 !== month) continue;
+      const day = s.getDate();
+      if (!marks.has(day)) marks.set(day, new Set());
+      marks.get(day).add(record.type);
+    }
+    const today = new Date();
+    const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    const parts = [];
+    for (let i = 0; i < leading; i++) parts.push('<span class="cal-blank" aria-hidden="true"></span>');
+    let markedDays = 0;
+    for (let day = 1; day <= daysInMonth; day++) {
+      const date = new Date(year, month - 1, day);
+      const types = marks.get(day);
+      const hasRecord = !!types && types.size > 0;
+      if (hasRecord) markedDays++;
+      const isToday = date.getTime() === todayStart.getTime();
+      const isFuture = date.getTime() > todayStart.getTime();
+      const dots = hasRecord ? [0, 1, 2].filter((type) => types.has(type)).map((type) => `<span class="cal-dot t-${type}"></span>`).join('') : '';
+      parts.push(`<span class="cal-day${hasRecord ? ' has-record' : ''}${isToday ? ' is-today' : ''}${isFuture ? ' is-future' : ''}" role="img" data-day="${day}"${hasRecord ? ' data-has-record="true"' : ''} aria-label="${month}月${day}日 ${weekdayName(date)}${hasRecord ? '，有加班记录' : ''}"><span class="cal-num">${day}</span><span class="cal-dots" aria-hidden="true">${dots}</span></span>`);
+    }
+    while (parts.length % 7 !== 0) parts.push('<span class="cal-blank" aria-hidden="true"></span>');
+    return { html: parts.join(''), markedDays };
+  }
+
   // ---------------------------------------------------------------------------
   // Persistence: primary, previous-state backup and manual/auto snapshots
   // ---------------------------------------------------------------------------
@@ -492,6 +573,16 @@
     const recentHtml = recent.length
       ? `<div class="mini-list">${recent.map(miniRecordHtml).join('')}</div>`
       : `<div class="mini-empty"><span class="mini-empty-icon">${icon('clock')}</span><span class="mini-empty-title">这个月还没有记录</span><span class="mini-empty-text">点右上角「记一笔」开始记录</span></div>`;
+    const calendar = monthCalendar(year, month, summary.records);
+    const lastBackup = readLocalTimestamp(LAST_BACKUP_KEY);
+    const backupReminder = shouldRemindBackup(now.getTime());
+    const backupBannerHtml = backupReminder
+      ? `<button class="backup-banner" type="button" data-action="go-backup">
+          <span class="backup-banner-icon">${icon('cloud')}</span>
+          <span class="backup-banner-copy"><span class="backup-banner-title">${lastBackup ? '距离上次备份已超过 30 天' : '还没有备份过数据'}</span><span class="backup-banner-sub">${lastBackup ? '建议现在重新导出 JSON 备份，保护好你的记录。' : '换手机或清理浏览器数据会丢失记录，建议现在备份。'}</span></span>
+          <span class="backup-banner-cta">去备份</span>
+        </button>`
+      : '';
 
     const trendMonths = [];
     let trendTotal = 0;
@@ -540,11 +631,21 @@
         <button class="btn btn-primary btn-add" type="button" data-action="add-record">${icon('plus')}记一笔</button>
       </div>
       ${isCurrent ? '' : `<div class="return-row"><button class="link-btn" type="button" data-action="overview-today">回到本月</button></div>`}
+      ${backupBannerHtml}
       <div class="stat-grid">
         <div class="stat-card"><div class="stat-label">本月加班时长</div><div class="stat-value-row"><span class="stat-value${statValueClass(totalText)}">${totalText}</span><span class="stat-unit">小时</span></div><div class="stat-sub">共 ${summary.count} 笔加班记录</div><span class="stat-badge is-time">时</span></div>
         <div class="stat-card"><div class="stat-label">加班次数</div><div class="stat-value-row"><span class="stat-value">${summary.count}</span><span class="stat-unit">次</span></div><div class="stat-sub">${countSub}</div><span class="stat-badge is-count">次</span></div>
         <div class="stat-card"><div class="stat-label">最长单次</div><div class="stat-value-row"><span class="stat-value${statValueClass(longestText)}">${longestText}</span><span class="stat-unit">小时</span></div><div class="stat-sub">${longestSub}</div><span class="stat-badge is-longest">最</span></div>
         <button class="stat-card is-pay-link" type="button" data-action="go-pay" aria-label="查看月度加班费汇总"><div class="stat-label">预计加班费</div><div class="stat-value-row"><span class="stat-value${payValueClass}">${payText}</span></div><div class="stat-sub">${paySub}</div><span class="stat-badge is-pay">薪</span></button>
+      </div>
+      <div class="card calendar-card">
+        <div class="card-head calendar-head">
+          <div><p class="card-title">加班日历</p><p class="card-note">${calendar.markedDays ? `本月 ${calendar.markedDays} 天有加班记录` : '本月暂无加班记录'}</p></div>
+          <button class="link-btn" type="button" data-action="open-batch-sheet">${icon('plus')}批量补记</button>
+        </div>
+        <div class="calendar-weekdays" aria-hidden="true"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+        <div class="calendar-grid" role="group" aria-label="${year}年${month}月加班日历">${calendar.html}</div>
+        <div class="calendar-legend" aria-hidden="true"><span><span class="cal-dot t-0"></span>工作日</span><span><span class="cal-dot t-1"></span>休息日</span><span><span class="cal-dot t-2"></span>节假日</span></div>
       </div>
       <div class="card">
         <div class="card-head" style="margin-bottom:2px">
@@ -562,6 +663,7 @@
         <div class="dist-list">${distRows}</div>
       </div>
     </div>`;
+    if (backupReminder) markBackupReminderShown(now.getTime());
   }
 
   // ---------------------------------------------------------------------------
@@ -657,6 +759,11 @@
         <div class="hero"><p class="eyebrow">工作记录</p><h1>加班记录</h1><p class="page-sub" id="recordsSummary"></p></div>
         <button class="btn btn-secondary btn-sm hero-action" type="button" data-action="export-records" aria-label="导出当前记录 CSV">${icon('download')}导出</button>
       </div>
+      <button class="batch-entry-btn" type="button" data-action="open-batch-sheet" aria-label="批量补记多天加班">
+        <span class="batch-entry-icon">${icon('calendar')}</span>
+        <span class="batch-entry-copy"><span class="batch-entry-title">批量补记</span><span class="batch-entry-sub">一次为多个日期补记相同的加班时间</span></span>
+        <span class="batch-entry-arrow">${icon('right')}</span>
+      </button>
       <div class="records-tools">
         <div class="filter-row">
           <div class="select-wrap"><select id="filterMonth" class="select" aria-label="按月份筛选">${monthOptionsHtml()}</select></div>
@@ -787,14 +894,24 @@
     const snapshots = readSnapshots();
     const latest = snapshots.length ? snapshots[snapshots.length - 1] : null;
     const snapshotSub = latest ? `最近：${formatSnapshotTime(latest.at)} · ${esc(latest.reason || '自动备份')}` : '暂无自动快照';
+    const backupAge = formatBackupAge();
+    const hasBackup = !!readLocalTimestamp(LAST_BACKUP_KEY);
+    const hasRecords = state.records.length > 0;
+    const backupOverdue = hasRecords && isBackupOverdue();
+    const backupNote = !hasRecords ? '暂无加班记录' : (!hasBackup ? '还没有备份记录，建议现在备份' : (backupOverdue ? '已超过 30 天，建议重新备份' : '建议每 30 天备份一次'));
     $('#view-settings').innerHTML = `<div class="view-inner">
       <div class="hero"><p class="eyebrow">偏好与数据</p><h1>设置</h1><p class="page-sub">调整计薪方式，管理只属于你的本地数据。</p></div>
       ${settingsCardHtml()}
       <div class="card">
         <div class="card-head"><div><p class="card-title">数据与隐私</p><p class="card-note">不需要账号，也不会连接网络。所有记录只保存在这台设备的浏览器 / App 沙盒里。</p></div></div>
+        <div class="backup-status ${backupOverdue ? 'is-due' : ''}">
+          <span class="backup-status-dot" aria-hidden="true"></span>
+          <span class="backup-status-text" id="backupStatus">上次备份：${backupAge}</span>
+          <span class="backup-status-note">${backupNote}</span>
+        </div>
         <div class="action-list">
           <button class="action-row" type="button" data-action="export-all-records"><span class="action-icon">${icon('download')}</span><span class="action-text"><span class="action-title">导出全部记录 CSV</span><span class="action-sub">把全部加班记录保存为表格</span></span><span class="action-chevron">${icon('right')}</span></button>
-          <button class="action-row" type="button" data-action="backup-data"><span class="action-icon">${icon('share')}</span><span class="action-text"><span class="action-title">备份数据</span><span class="action-sub">保存为 JSON 文件，可用于换机迁移</span></span><span class="action-chevron">${icon('right')}</span></button>
+          <button class="action-row" id="backupAction" type="button" data-action="backup-data"><span class="action-icon">${icon('share')}</span><span class="action-text"><span class="action-title">备份数据</span><span class="action-sub">保存为 JSON 文件，可用于换机迁移</span></span><span class="action-chevron">${icon('right')}</span></button>
           <button class="action-row" type="button" data-action="import-backup"><span class="action-icon">${icon('upload')}</span><span class="action-text"><span class="action-title">导入备份</span><span class="action-sub">支持加班记 iOS / Windows 版备份</span></span><span class="action-chevron">${icon('right')}</span></button>
           <button class="action-row" type="button" data-action="restore-snapshot" ${latest ? '' : 'disabled'}><span class="action-icon">${icon('clock')}</span><span class="action-text"><span class="action-title">恢复最近快照</span><span class="action-sub">${snapshotSub}</span></span><span class="action-chevron">${icon('right')}</span></button>
           <button class="action-row is-danger" type="button" data-action="clear-all"><span class="action-icon">${icon('trash')}</span><span class="action-text"><span class="action-title">清空所有数据</span><span class="action-sub">清空前会自动保留一份快照</span></span><span class="action-chevron">${icon('right')}</span></button>
@@ -1010,6 +1127,175 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Batch add sheet
+  // ---------------------------------------------------------------------------
+
+  function closeBatchSheet() {
+    const overlay = $('#batchOverlay');
+    if (!overlay || overlay.hidden) return;
+    overlay.hidden = true;
+    syncModalState();
+  }
+
+  function openBatchSheet() {
+    hideToast();
+    const now = new Date();
+    batchSheet = { selectedType: 0 };
+    $('#batchStartDate').value = dateInputValue(now);
+    $('#batchEndDate').value = dateInputValue(now);
+    $('#batchStartDate').max = dateInputValue(now);
+    $('#batchEndDate').max = dateInputValue(now);
+    $('#batchStart').value = '18:30';
+    $('#batchEnd').value = '20:30';
+    $('#batchBreak').value = '0';
+    $('#batchTitle').value = '';
+    $('#batchNote').value = '';
+    $$('#batchWeekdays .weekday-chip').forEach((button) => {
+      button.classList.add('is-active');
+      button.setAttribute('aria-pressed', 'true');
+    });
+    $$('#batchTypeGroup .segment').forEach((button) => {
+      const active = Number(button.dataset.type) === 0;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+    updateBatchSummary();
+    const overlay = $('#batchOverlay');
+    overlay.hidden = false;
+    syncModalState();
+    const scroller = overlay.querySelector('.sheet-scroll');
+    if (scroller) scroller.scrollTop = 0;
+    const sheet = overlay.querySelector('.sheet');
+    if (sheet) sheet.focus({ preventScroll: true });
+  }
+
+  function setBatchType(type) {
+    if (![0, 1, 2].includes(type)) return;
+    batchSheet.selectedType = type;
+    $$('#batchTypeGroup .segment').forEach((button) => {
+      const active = Number(button.dataset.type) === type;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+    updateBatchSummary();
+  }
+
+  function toggleBatchWeekday(button) {
+    const active = !button.classList.contains('is-active');
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    updateBatchSummary();
+  }
+
+  function setBatchWeekdays(preset) {
+    const presets = { workdays: [1, 2, 3, 4, 5], weekend: [0, 6], all: [0, 1, 2, 3, 4, 5, 6] };
+    const selected = new Set(presets[preset] || []);
+    $$('#batchWeekdays .weekday-chip').forEach((button) => {
+      const active = selected.has(Number(button.dataset.weekday));
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    updateBatchSummary();
+  }
+
+  function readBatchForm() {
+    const startDate = parseDateInput($('#batchStartDate').value);
+    const endDate = parseDateInput($('#batchEndDate').value);
+    if (!startDate) return { valid: false, error: '请选择开始日期' };
+    if (!endDate) return { valid: false, error: '请选择结束日期' };
+    if (endDate < startDate) return { valid: false, error: '结束日期不能早于开始日期' };
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (endDate > today) return { valid: false, error: '只能补记今天及以前的日期' };
+    const weekdays = new Set($$('#batchWeekdays .weekday-chip.is-active').map((button) => Number(button.dataset.weekday)));
+    if (weekdays.size === 0) return { valid: false, error: '请至少选择一个星期' };
+    const startTime = parseTimeInput($('#batchStart').value);
+    if (!startTime) return { valid: false, error: '开始时间格式应为 24 小时制，例如 18:30' };
+    const endTime = parseTimeInput($('#batchEnd').value);
+    if (!endTime) return { valid: false, error: '结束时间格式应为 24 小时制，例如 20:30' };
+    const startClock = startTime.h * 60 + startTime.m;
+    const endClock = endTime.h * 60 + endTime.m;
+    if (startClock === endClock) return { valid: false, error: '开始时间和结束时间不能相同' };
+    const rawMinutes = endClock > startClock ? endClock - startClock : endClock + 1440 - startClock;
+    let breakText = ($('#batchBreak').value || '').trim();
+    if (breakText === '') breakText = '0';
+    if (!/^\d+$/.test(breakText)) return { valid: false, error: '休息时长请输入整数分钟，例如 30' };
+    const breakMinutes = parseInt(breakText, 10);
+    if (breakMinutes >= rawMinutes) return { valid: false, error: `休息时长必须小于每条加班的 ${rawMinutes} 分钟` };
+    const rows = [];
+    const cursor = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+    const last = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate());
+    while (cursor <= last) {
+      if (weekdays.has(cursor.getDay())) {
+        if (rows.length >= BATCH_LIMIT) return { valid: false, error: `一次最多补记 ${BATCH_LIMIT} 条，请缩短日期范围或减少星期` };
+        const day = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate());
+        const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), startTime.h, startTime.m, 0, 0);
+        let end = new Date(day.getFullYear(), day.getMonth(), day.getDate(), endTime.h, endTime.m, 0, 0);
+        if (end <= start) end.setDate(end.getDate() + 1);
+        rows.push({ start, end });
+      }
+      cursor.setDate(cursor.getDate() + 1);
+    }
+    if (rows.length === 0) return { valid: false, error: '日期范围内没有符合所选星期的日期' };
+    return { valid: true, rows, breakMinutes, rawMinutes, netMinutes: rawMinutes - breakMinutes };
+  }
+
+  function updateBatchSummary() {
+    const bar = $('#batchSummaryBar');
+    const text = $('#batchSummary');
+    const save = $('#batchSaveBtn');
+    const iconUse = $('#batchSummaryIcon use');
+    if (!bar || !text || !save) return;
+    const result = readBatchForm();
+    if (!result.valid) {
+      bar.classList.add('is-error');
+      text.textContent = result.error;
+      if (iconUse) iconUse.setAttribute('href', '#i-alert');
+      save.disabled = true;
+      save.textContent = '保存记录';
+      return;
+    }
+    bar.classList.remove('is-error');
+    const counted = state.settings.discardUnderHalfHour ? Math.floor(result.netMinutes / 30) * 30 : result.netMinutes;
+    text.textContent = counted !== result.netMinutes
+      ? `将新增 ${result.rows.length} 条 · 每条计入 ${formatDuration(counted)}`
+      : `将新增 ${result.rows.length} 条 · 每条 ${formatDuration(result.netMinutes)}`;
+    if (iconUse) iconUse.setAttribute('href', '#i-clock');
+    save.disabled = false;
+    save.textContent = `保存 ${result.rows.length} 条`;
+  }
+
+  function saveBatchRecords() {
+    const result = readBatchForm();
+    if (!result.valid) { updateBatchSummary(); return; }
+    const now = new Date();
+    const title = ($('#batchTitle').value || '').trim();
+    const note = ($('#batchNote').value || '').trim();
+    const created = result.rows.map((row) => ({
+      id: uid(),
+      start: isoLocal(row.start),
+      end: isoLocal(row.end),
+      breakMinutes: result.breakMinutes,
+      type: batchSheet.selectedType,
+      title,
+      note,
+      createdAt: isoLocal(now),
+      updatedAt: isoLocal(now)
+    }));
+    const oldRecords = state.records.slice();
+    makeSnapshot('批量补记前');
+    state.records.push(...created);
+    if (!saveState()) { state.records = oldRecords; return; }
+    closeBatchSheet();
+    const first = result.rows[0].start;
+    ui.overview.year = first.getFullYear();
+    ui.overview.month = first.getMonth() + 1;
+    ui.payYear = first.getFullYear();
+    renderCurrent();
+    showToast(`已补记 ${created.length} 条加班记录`);
+  }
+
+  // ---------------------------------------------------------------------------
   // Confirmation dialog / toast / modal helpers
   // ---------------------------------------------------------------------------
 
@@ -1198,7 +1484,22 @@
     const now = new Date();
     const stamp = fileStamp(now) + '_' + pad(now.getHours()) + pad(now.getMinutes());
     const result = await deliverFile('加班记_备份_' + stamp + '.json', content, 'application/json;charset=utf-8');
-    if (result !== 'cancelled') showToast('数据备份已保存');
+    if (result !== 'cancelled') {
+      recordBackupSuccess(now.getTime());
+      const statusEl = $('#backupStatus');
+      if (statusEl) {
+        statusEl.textContent = `上次备份：${formatBackupAge()}`;
+        const row = statusEl.closest('.backup-status');
+        if (row) {
+          row.classList.remove('is-due');
+          const note = row.querySelector('.backup-status-note');
+          if (note) note.textContent = '建议每 30 天备份一次';
+        }
+      } else if (ui.tab === 'overview') {
+        renderCurrent();
+      }
+      showToast('数据备份已保存');
+    }
   }
 
   function resetUiAfterRestore() {
@@ -1273,6 +1574,7 @@
     makeSnapshot('清空前');
     state = defaultState();
     if (!saveState()) return;
+    clearBackupMeta();
     resetUiAfterRestore();
     renderCurrent();
     showToast('已清空所有数据，旧数据已保留为快照');
@@ -1413,9 +1715,15 @@
       case 'pay-next-year': changePayYear(1); break;
       case 'pay-today': ui.payYear = new Date().getFullYear(); renderCurrent(); window.scrollTo(0, 0); break;
       case 'add-record': openRecordSheet(null); break;
+      case 'open-batch-sheet': openBatchSheet(); break;
+      case 'close-batch-sheet': closeBatchSheet(); break;
+      case 'set-batch-type': setBatchType(Number(el.dataset.type)); break;
+      case 'toggle-batch-weekday': toggleBatchWeekday(el); break;
+      case 'batch-weekday-preset': setBatchWeekdays(el.dataset.preset); break;
       case 'edit-record': { const record = state.records.find((item) => item.id === el.dataset.id); if (record) openRecordSheet(record); break; }
       case 'delete-record': await deleteRecordById(el.dataset.id); break;
       case 'go-pay': switchTab('pay'); break;
+      case 'go-backup': switchTab('settings'); setTimeout(() => { const action = $('#backupAction'); if (action) action.scrollIntoView({ block: 'center' }); }, 80); break;
       case 'go-records-month': ui.records.month = `${el.dataset.year}-${pad(Number(el.dataset.month))}`; ui.records.type = 'all'; ui.records.search = ''; switchTab('records'); break;
       case 'pay-month-detail': ui.records.month = `${ui.payYear}-${pad(Number(el.dataset.month))}`; ui.records.type = 'all'; ui.records.search = ''; switchTab('records'); break;
       case 'go-settings': switchTab('settings'); break;
@@ -1446,6 +1754,7 @@
       const target = event.target;
       if (target.id === 'filterMonth') { ui.records.month = target.value; updateRecordsList(); }
       else if (target.id === 'filterType') { ui.records.type = target.value; updateRecordsList(); }
+      else if (['batchStartDate', 'batchEndDate'].includes(target.id)) updateBatchSummary();
       else if (target.id === 'recordDate') {
         const d = parseDateInput(target.value);
         const hint = $('#recordDateWeekday');
@@ -1458,6 +1767,7 @@
     document.addEventListener('input', (event) => {
       const target = event.target;
       if (target.id === 'recordSearch') { ui.records.search = target.value; updateRecordsList(); }
+      else if (['batchStart', 'batchEnd', 'batchBreak'].includes(target.id)) updateBatchSummary();
       else if (['recordStart', 'recordEnd', 'recordBreak'].includes(target.id)) updateRecordSummary();
       else if (['setHourlyRate', 'setWorkday', 'setRest', 'setHoliday', 'setRoundDown'].includes(target.id)) updateSettingsPreview();
     });
@@ -1468,6 +1778,7 @@
 
     document.addEventListener('submit', (event) => {
       if (event.target.id === 'recordForm') { event.preventDefault(); saveRecordSheet(); }
+      else if (event.target.id === 'batchForm') { event.preventDefault(); saveBatchRecords(); }
       else if (event.target.id === 'settingsForm') { event.preventDefault(); saveSettingsForm(); }
     });
 
@@ -1476,6 +1787,7 @@
     $('#confirmOverlay').addEventListener('click', (event) => {
       if (event.target === $('#confirmOverlay')) resolveConfirm(confirmState ? confirmState.info : false);
     });
+    $('#batchOverlay').addEventListener('click', (event) => { if (event.target === $('#batchOverlay')) closeBatchSheet(); });
     $('#importFile').addEventListener('change', async (event) => {
       const file = event.target.files && event.target.files[0];
       event.target.value = '';
@@ -1485,6 +1797,7 @@
     document.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape') return;
       if (!$('#confirmOverlay').hidden) { resolveConfirm(confirmState ? confirmState.info : false); return; }
+      if (!$('#batchOverlay').hidden) { closeBatchSheet(); return; }
       if (!$('#recordOverlay').hidden) { closeRecordSheet(); return; }
     });
   }

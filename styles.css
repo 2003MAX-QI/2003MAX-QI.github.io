@@ -399,6 +399,62 @@ body.is-standalone .install-card { display: none; }
 .dialog-actions .btn { min-height: 44px; height: 44px; }
 .noscript { position: fixed; left: 16px; right: 16px; bottom: 86px; z-index: 400; padding: 14px 16px; border-radius: 14px; background: #FFF3E2; color: #633B1E; font-size: 13px; line-height: 1.6; box-shadow: var(--shadow-pop); }
 
+/* ---------- v2.0.0: backup reminder, month calendar and batch entry ---------- */
+.backup-banner { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 10px 10px 12px; text-align: left; color: var(--ink); background: #FFF8F0; border: 1px solid #F3E1CE; border-radius: 16px; box-shadow: var(--shadow); }
+.backup-banner:active { transform: scale(0.99); }
+.backup-banner-icon { width: 34px; height: 34px; border-radius: 11px; flex-shrink: 0; display: grid; place-items: center; background: var(--gold-soft); color: var(--gold); font-size: 17px; }
+.backup-banner-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.backup-banner-title { font-size: 12px; line-height: 1.4; font-weight: 700; }
+.backup-banner-sub { font-size: 10px; line-height: 1.45; color: var(--muted); }
+.backup-banner-cta { flex-shrink: 0; min-height: 32px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 10px; font-size: 11.5px; font-weight: 700; color: var(--accent-deep); background: #FFFFFF; border: 1px solid #F0DFCE; }
+
+.calendar-head { align-items: flex-start; margin-bottom: 4px; }
+.calendar-head .link-btn { flex-shrink: 0; padding-top: 1px; }
+.calendar-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); max-width: 520px; margin: 4px auto 0; color: var(--faint); font-size: 10px; line-height: 1.4; text-align: center; }
+.calendar-weekdays span { padding: 2px 0 4px; }
+.calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px 0; max-width: 520px; margin: 0 auto; }
+.cal-day, .cal-blank { height: 43px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 1px; min-width: 0; }
+.cal-day .cal-num { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--ink-soft); font-size: 12.5px; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; }
+.cal-day.has-record .cal-num { background: #FBF3E9; color: var(--ink); font-weight: 750; }
+.cal-day.is-today .cal-num { background: var(--ink); color: #FFFDF9; font-weight: 700; }
+.cal-day.is-future .cal-num { color: #B6BCB8; font-weight: 400; background: transparent; }
+.cal-dots { display: flex; align-items: center; justify-content: center; gap: 3px; height: 6px; margin-top: 2px; }
+.cal-dot { display: inline-block; width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; }
+.cal-dot.t-0 { background: var(--accent); }
+.cal-dot.t-1 { background: var(--green); }
+.cal-dot.t-2 { background: #C4576F; }
+.calendar-legend { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 16px; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line-soft); color: var(--faint); font-size: 10px; line-height: 1.4; }
+.calendar-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+
+.batch-entry-btn { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 11px; text-align: left; color: var(--ink); background: #FFFBF6; border: 1px solid #F1E5D7; border-radius: 15px; }
+.batch-entry-btn:active { transform: scale(0.99); }
+.batch-entry-icon { width: 32px; height: 32px; border-radius: 10px; flex-shrink: 0; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-deep); font-size: 15px; }
+.batch-entry-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.batch-entry-title { font-size: 12.5px; font-weight: 700; line-height: 1.4; color: var(--ink); }
+.batch-entry-sub { font-size: 10.5px; line-height: 1.4; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.batch-entry-arrow { flex-shrink: 0; color: #B8C0BC; font-size: 14px; }
+
+.backup-status { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 7px; margin: 0 0 5px; padding: 8px 10px; border-radius: 12px; background: #FAF7F2; border: 1px solid #F1EAE0; }
+.backup-status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); flex-shrink: 0; }
+.backup-status-text { font-size: 11px; font-weight: 650; line-height: 1.4; color: var(--ink-soft); white-space: nowrap; }
+.backup-status-note { margin-left: auto; font-size: 10px; line-height: 1.4; color: var(--faint); }
+.backup-status.is-due { background: #FFF4EA; border-color: #F5DFCB; }
+.backup-status.is-due .backup-status-dot { background: var(--accent); }
+.backup-status.is-due .backup-status-text { color: var(--accent-deep); }
+.backup-status.is-due .backup-status-note { color: var(--accent-deep); }
+
+.batch-sheet form { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.batch-dates { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; }
+.batch-dates .input { padding-left: 8px; padding-right: 6px; }
+.weekday-picker { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.weekday-chip { height: 38px; border-radius: 12px; border: 1px solid var(--line); background: #FFFFFF; color: var(--muted); font-size: 13px; font-weight: 600; display: grid; place-items: center; }
+.weekday-chip.is-active { background: var(--accent-deep); border-color: var(--accent-deep); color: #FFFFFF; box-shadow: 0 3px 8px rgba(185, 79, 34, 0.16); }
+.weekday-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.weekday-presets { display: flex; gap: 5px; margin-top: 3px; }
+.weekday-presets .btn-link { min-height: 30px; padding: 4px 8px; font-size: 11px; }
+.batch-hint { display: flex; align-items: flex-start; gap: 6px; margin: 13px 2px 0; font-size: 10.5px; line-height: 1.55; color: var(--faint); }
+.batch-hint .icon { font-size: 13px; margin-top: 2px; flex-shrink: 0; }
+
 /* ---------- Wider screens (iPad / landscape) ---------- */
 @media (min-width: 620px) {
   .main { padding-left: 24px; padding-right: 24px; }
