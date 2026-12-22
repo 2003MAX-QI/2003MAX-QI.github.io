@@ -4,7 +4,7 @@
   const STORAGE_KEY = 'overtimeTrackerIosDataV1';
   const BACKUP_KEY = STORAGE_KEY + ':bak';
   const SNAPSHOT_KEY = STORAGE_KEY + ':snapshots';
-  const APP_VERSION = '1.3.0';
+  const APP_VERSION = '1.4.0';
   const TYPE_NAMES = ['工作日', '休息日', '节假日'];
   const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
@@ -16,7 +16,7 @@
   let tickCount = 0;
 
   function freshRecordSheet() {
-    return { open: false, mode: 'new', editingId: null, fromTimer: false, selectedType: 0, endDayOffset: 0 };
+    return { open: false, mode: 'new', editingId: null, selectedType: 0, endDayOffset: 0 };
   }
   let recordSheet = freshRecordSheet();
 
@@ -191,7 +191,7 @@
   }
 
   function defaultState() {
-    return { version: 1, settings: defaultSettings(), session: null, records: [] };
+    return { version: 1, settings: defaultSettings(), records: [] };
   }
 
   function field(obj, lower, upper) {
@@ -247,11 +247,6 @@
         createdAt: created ? isoLocal(created) : isoLocal(s),
         updatedAt: updated ? isoLocal(updated) : isoLocal(created || s)
       });
-    }
-    const sessionRaw = raw.session !== undefined ? raw.session : raw.Session;
-    if (sessionRaw && typeof sessionRaw === 'object') {
-      const started = parseLocal(field(sessionRaw, 'start', 'Start'));
-      if (started) out.session = { start: isoLocal(started) };
     }
     return out;
   }
@@ -380,6 +375,10 @@
     return `${timeLabel(s)} – ${prefix}${timeInputValue(e)}`;
   }
 
+  function dateBadgeHtml(date) {
+    return `<span class="date-badge"><span class="date-top"><span class="day">${pad(date.getDate())}</span><span class="weekday">${weekdayName(date)}</span></span><span class="month">${date.getMonth() + 1}月</span></span>`;
+  }
+
   // ---------------------------------------------------------------------------
   // Persistence: primary, previous-state backup and manual/auto snapshots
   // ---------------------------------------------------------------------------
@@ -464,7 +463,7 @@
     const s = parseLocal(record.start);
     const title = (record.title || '').trim();
     return `<button class="mini-record" type="button" data-action="edit-record" data-id="${esc(record.id)}" aria-label="编辑 ${esc(title || '未填写事项')}">
-      <span class="date-badge"><span class="day">${pad(s.getDate())}</span><span class="month">${s.getMonth() + 1}月</span></span>
+      ${dateBadgeHtml(s)}
       <span class="mini-main"><span class="mini-title ${title ? '' : 'is-empty'}">${esc(title || '未填写事项')}</span><span class="mini-meta">${typeName(record.type)} · ${esc(recordRangeLabel(record))}</span></span>
       <span class="mini-hours">${formatHoursShort(countedMinutes(record))}</span>
     </button>`;
@@ -489,30 +488,10 @@
     const paySub = hasRate ? `按小时基数 ¥${formatNumber(settings.hourlyRate)} 估算` : '设置时薪后自动估算';
     const sub = summary.count === 0 ? (isCurrent ? '这个月还没有记录，现在开始也不迟。' : '这个月没有留下加班记录，挺好。') : '每一笔记录，都是认真生活的证明。';
 
-    const running = !!state.session;
-    let timerHtml;
-    if (running) {
-      const sessionStart = parseLocal(state.session.start) || now;
-      timerHtml = `<div class="timer-card">
-        <div class="timer-running-top"><div class="timer-running-title"><span class="pulse-dot"></span>正在计时</div></div>
-        <div class="timer-elapsed" data-live-elapsed>00:00:00</div>
-        <p class="timer-meta">${timeLabel(sessionStart)} 开始 · ${typeName(recommendedType(sessionStart))}</p>
-        <div class="timer-actions">
-          <button class="btn-timer" type="button" data-action="stop-timer">${icon('check')}结束并保存</button>
-          <button class="btn-timer-ghost" type="button" data-action="abandon-timer">放弃</button>
-        </div>
-      </div>`;
-    } else {
-      timerHtml = `<div class="timer-card"><div class="timer-idle">
-        <div class="timer-copy"><div class="timer-title-row"><span class="dot-accent"></span>快捷计时</div><p class="timer-sub">从此刻开始，记录这一段努力。</p></div>
-        <button class="btn-timer" type="button" data-action="start-timer">${icon('play')}开始计时</button>
-      </div></div>`;
-    }
-
     const recent = summary.records.slice(0, 3);
     const recentHtml = recent.length
       ? `<div class="mini-list">${recent.map(miniRecordHtml).join('')}</div>`
-      : `<div class="mini-empty"><span class="mini-empty-icon">${icon('clock')}</span><span class="mini-empty-title">这个月还没有记录</span><span class="mini-empty-text">点「记一笔」或从快捷计时开始</span></div>`;
+      : `<div class="mini-empty"><span class="mini-empty-icon">${icon('clock')}</span><span class="mini-empty-title">这个月还没有记录</span><span class="mini-empty-text">点右上角「记一笔」开始记录</span></div>`;
 
     const trendMonths = [];
     let trendTotal = 0;
@@ -567,7 +546,6 @@
         <div class="stat-card"><div class="stat-label">最长单次</div><div class="stat-value-row"><span class="stat-value${statValueClass(longestText)}">${longestText}</span><span class="stat-unit">小时</span></div><div class="stat-sub">${longestSub}</div><span class="stat-badge is-longest">最</span></div>
         <button class="stat-card is-pay-link" type="button" data-action="go-pay" aria-label="查看月度加班费汇总"><div class="stat-label">预计加班费</div><div class="stat-value-row"><span class="stat-value${payValueClass}">${payText}</span></div><div class="stat-sub">${paySub}</div><span class="stat-badge is-pay">薪</span></button>
       </div>
-      ${timerHtml}
       <div class="card">
         <div class="card-head" style="margin-bottom:2px">
           <div><p class="card-title">最近记录</p><p class="card-note">${isCurrent ? '本月最新的几笔' : `${month}月最新的几笔`}</p></div>
@@ -625,7 +603,7 @@
     const roundedNote = rounded ? `<span class="record-rule">实际 ${formatDuration(actualMinutes)} · 舍去 ${formatDuration(actualMinutes - minutes)}</span>` : '';
     return `<article class="record-card">
       <button class="record-open" type="button" data-action="edit-record" data-id="${esc(record.id)}" aria-label="编辑记录：${esc(title || '未填写事项')}">
-        <span class="date-badge"><span class="day">${pad(s.getDate())}</span><span class="month">${s.getMonth() + 1}月</span></span>
+        ${dateBadgeHtml(s)}
         <span class="record-info">
           <span class="record-title ${title ? '' : 'is-empty'}">${esc(title || '未填写事项')}</span>
           <span class="record-meta">${typeName(record.type)} · ${esc(recordRangeLabel(record))}</span>
@@ -663,7 +641,7 @@
       empty.innerHTML = `<div class="empty-state">
         <span class="empty-icon">${icon(any ? 'search' : 'clock')}</span>
         <h2 class="empty-title">${any ? '没有符合条件的记录' : '还没有加班记录'}</h2>
-        <p class="empty-text">${any ? '换个筛选条件试试，或者清除全部筛选。' : '点右上角的「记一笔」手动记录，或者回到总览页开始快捷计时。'}</p>
+      <p class="empty-text">${any ? '换个筛选条件试试，或者清除全部筛选。' : '点右上角的「记一笔」手动记录。'}</p>
         ${any
           ? `<button class="btn btn-secondary" type="button" data-action="clear-record-filters">清除筛选</button>`
           : `<button class="btn btn-primary" type="button" data-action="add-record">${icon('plus')}记下第一笔</button>`}
@@ -850,7 +828,6 @@
     else if (ui.tab === 'records') renderRecords();
     else if (ui.tab === 'pay') renderPay();
     else if (ui.tab === 'settings') renderSettings();
-    updateElapsedTexts();
   }
 
   function switchTab(tab) {
@@ -864,133 +841,12 @@
       if (active) button.setAttribute('aria-current', 'page'); else button.removeAttribute('aria-current');
     });
     renderCurrent();
-    updateTimerDock();
     if (!same) window.scrollTo(0, 0);
   }
 
   function updateTopDate() {
     const label = $('#todayLabel');
     if (label) label.textContent = formatTopDate(new Date());
-  }
-
-  function updateTimerDock() {
-    const dock = $('#timerDock');
-    const running = !!state.session;
-    const showDock = running && ui.tab !== 'overview';
-    document.body.classList.toggle('timer-running', showDock);
-    dock.hidden = !showDock;
-    if (running && showDock) {
-      const start = parseLocal(state.session.start);
-      if (start) $('#timerDockMeta').textContent = `${timeLabel(start)} 开始 · ${typeName(recommendedType(start))}`;
-    }
-  }
-
-  function elapsedText(start) {
-    let seconds = Math.floor(Math.max(0, Date.now() - start.getTime()) / 1000);
-    const hours = Math.floor(seconds / 3600);
-    const minutes = Math.floor((seconds % 3600) / 60);
-    seconds = seconds % 60;
-    return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
-  }
-
-  function updateElapsedTexts() {
-    if (!state.session) return;
-    const start = parseLocal(state.session.start);
-    if (!start) return;
-    const text = elapsedText(start);
-    $$('[data-live-elapsed]').forEach((el) => { el.textContent = text; });
-    const meta = `${timeLabel(start)} 开始 · ${typeName(recommendedType(start))}`;
-    const sheetMeta = $('#timerSheetMeta');
-    if (sheetMeta) sheetMeta.textContent = meta;
-    const dockMeta = $('#timerDockMeta');
-    if (dockMeta) dockMeta.textContent = meta;
-  }
-
-  // ---------------------------------------------------------------------------
-  // Timer actions
-  // ---------------------------------------------------------------------------
-
-  function startTimer() {
-    if (state.session) return;
-    const previous = state.session;
-    state.session = { start: isoLocal(new Date()) };
-    if (!saveState()) { state.session = previous; return; }
-    renderCurrent();
-    updateTimerDock();
-    showToast('已开始计时');
-  }
-
-  function stopTimerAndEdit() {
-    if (!state.session) return;
-    const session = state.session;
-    const startParsed = parseLocal(session.start);
-    if (!startParsed) { state.session = null; saveState(); renderCurrent(); return; }
-    const startMinute = new Date(startParsed.getFullYear(), startParsed.getMonth(), startParsed.getDate(), startParsed.getHours(), startParsed.getMinutes(), 0, 0);
-    const now = new Date();
-    let endMinute = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), now.getMinutes(), 0, 0);
-    if (endMinute <= startMinute) endMinute = new Date(startMinute.getTime() + 60000);
-    const record = {
-      id: uid(),
-      start: isoLocal(startMinute),
-      end: isoLocal(endMinute),
-      breakMinutes: 0,
-      type: recommendedType(startMinute),
-      title: '',
-      note: '',
-      createdAt: isoLocal(now),
-      updatedAt: isoLocal(now)
-    };
-    const oldRecords = state.records.slice();
-    state.records.push(record);
-    state.session = null;
-    if (!saveState()) {
-      state.records = oldRecords;
-      state.session = session;
-      showToast('保存失败，计时仍在继续');
-      return;
-    }
-    closeTimerSheet(true);
-    renderCurrent();
-    updateTimerDock();
-    openRecordSheet(record, { fromTimer: true });
-  }
-
-  async function abandonTimer() {
-    if (!state.session) return;
-    const start = parseLocal(state.session.start);
-    const answer = await askDialog({
-      title: '放弃本次计时',
-      message: `确定放弃本次计时吗？\n\n已计时 ${start ? elapsedText(start) : '00:00:00'}，放弃后不会生成加班记录。`,
-      confirmText: '放弃计时',
-      cancelText: '继续计时',
-      danger: true
-    });
-    if (!answer) return;
-    const previous = state.session;
-    state.session = null;
-    if (!saveState()) { state.session = previous; showToast('保存失败，计时仍在继续'); return; }
-    closeTimerSheet(true);
-    renderCurrent();
-    updateTimerDock();
-    showToast('已放弃本次计时');
-  }
-
-  function openTimerSheet() {
-    if (!state.session) return;
-    hideToast();
-    const overlay = $('#timerOverlay');
-    overlay.hidden = false;
-    syncModalState();
-    updateElapsedTexts();
-    const sheet = overlay.querySelector('.sheet');
-    if (sheet) sheet.focus({ preventScroll: true });
-  }
-
-  function closeTimerSheet(silent) {
-    const overlay = $('#timerOverlay');
-    if (!overlay || overlay.hidden) return;
-    overlay.hidden = true;
-    syncModalState();
   }
 
   // ---------------------------------------------------------------------------
@@ -1054,7 +910,7 @@
     if (save) save.disabled = false;
   }
 
-  function openRecordSheet(record, options = {}) {
+  function openRecordSheet(record) {
     hideToast();
     const now = new Date();
     let s;
@@ -1063,9 +919,9 @@
       s = parseLocal(record.start);
       e = parseLocal(record.end);
       if (!s || !e) return;
-      recordSheet = { open: true, mode: 'edit', editingId: record.id, fromTimer: !!options.fromTimer, selectedType: record.type, endDayOffset: Math.max(0, daysBetween(s, e)) };
-      $('#recordSheetEyebrow').textContent = options.fromTimer ? '计时完成' : '编辑记录';
-      $('#recordSheetTitle').textContent = options.fromTimer ? '保存本次加班' : '编辑加班记录';
+      recordSheet = { open: true, mode: 'edit', editingId: record.id, selectedType: record.type, endDayOffset: Math.max(0, daysBetween(s, e)) };
+      $('#recordSheetEyebrow').textContent = '编辑记录';
+      $('#recordSheetTitle').textContent = '编辑加班记录';
       $('#recordDate').value = dateInputValue(s);
       $('#recordStart').value = timeInputValue(s);
       $('#recordEnd').value = timeInputValue(e);
@@ -1076,7 +932,7 @@
     } else {
       s = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 18, 30, 0, 0);
       e = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 20, 30, 0, 0);
-      recordSheet = { open: true, mode: 'new', editingId: null, fromTimer: false, selectedType: recommendedType(s), endDayOffset: 0 };
+      recordSheet = { open: true, mode: 'new', editingId: null, selectedType: recommendedType(s), endDayOffset: 0 };
       $('#recordSheetEyebrow').textContent = '添加加班';
       $('#recordSheetTitle').textContent = '记一笔加班';
       $('#recordDate').value = dateInputValue(s);
@@ -1087,6 +943,8 @@
       $('#recordNote').value = '';
       $('#recordDate').max = dateInputValue(now);
     }
+    const dateHint = $('#recordDateWeekday');
+    if (dateHint) dateHint.textContent = weekdayName(s);
     $$('#recordTypeGroup .segment').forEach((button) => {
       const active = Number(button.dataset.type) === recordSheet.selectedType;
       button.classList.toggle('is-active', active);
@@ -1109,21 +967,14 @@
     syncModalState();
   }
 
-  function closeRecordSheet(saved) {
-    const wasTimer = recordSheet.fromTimer;
+  function closeRecordSheet() {
     hideRecordOverlay();
-    if (wasTimer && !saved) {
-      renderCurrent();
-      updateTimerDock();
-      showToast('计时已保留为记录，可稍后补充事项');
-    }
   }
 
   function saveRecordSheet() {
     const result = readRecordForm();
     if (!result.valid) { updateRecordSummary(); return; }
     const now = new Date();
-    const wasTimer = recordSheet.fromTimer;
     const wasEdit = recordSheet.mode === 'edit';
     const index = wasEdit ? state.records.findIndex((item) => item.id === recordSheet.editingId) : -1;
     if (wasEdit && index < 0) {
@@ -1155,8 +1006,7 @@
     ui.overview.month = result.start.getMonth() + 1;
     ui.payYear = result.start.getFullYear();
     renderCurrent();
-    updateTimerDock();
-    showToast(wasTimer ? '已保存本次加班记录' : (wasEdit ? '已更新加班记录' : '已保存加班记录'));
+    showToast(wasEdit ? '已更新加班记录' : '已保存加班记录');
   }
 
   // ---------------------------------------------------------------------------
@@ -1386,7 +1236,6 @@
     if (!saveState()) return;
     resetUiAfterRestore();
     renderCurrent();
-    updateTimerDock();
     showToast('已从备份恢复数据');
   }
 
@@ -1409,14 +1258,13 @@
     if (!saveState()) return;
     resetUiAfterRestore();
     renderCurrent();
-    updateTimerDock();
     showToast('已从自动快照恢复数据');
   }
 
   async function clearAllData() {
     const ok = await askDialog({
       title: '清空所有数据',
-      message: '将清空全部加班记录、正在进行的计时和计薪设置，并恢复为初始状态。\n\n清空前，程序会自动把当前数据保留为一份快照，可在「恢复最近快照」中找回。',
+      message: '将清空全部加班记录和计薪设置，并恢复为初始状态。\n\n清空前，程序会自动把当前数据保留为一份快照，可在「恢复最近快照」中找回。',
       confirmText: '清空所有数据',
       cancelText: '取消',
       danger: true
@@ -1427,7 +1275,6 @@
     if (!saveState()) return;
     resetUiAfterRestore();
     renderCurrent();
-    updateTimerDock();
     showToast('已清空所有数据，旧数据已保留为快照');
   }
 
@@ -1572,12 +1419,7 @@
       case 'go-records-month': ui.records.month = `${el.dataset.year}-${pad(Number(el.dataset.month))}`; ui.records.type = 'all'; ui.records.search = ''; switchTab('records'); break;
       case 'pay-month-detail': ui.records.month = `${ui.payYear}-${pad(Number(el.dataset.month))}`; ui.records.type = 'all'; ui.records.search = ''; switchTab('records'); break;
       case 'go-settings': switchTab('settings'); break;
-      case 'start-timer': startTimer(); break;
-      case 'stop-timer': stopTimerAndEdit(); break;
-      case 'abandon-timer': await abandonTimer(); break;
-      case 'open-timer-sheet': openTimerSheet(); break;
-      case 'close-timer-sheet': closeTimerSheet(); break;
-      case 'close-record-sheet': closeRecordSheet(false); break;
+      case 'close-record-sheet': closeRecordSheet(); break;
       case 'set-record-type': setSheetType(Number(el.dataset.type)); break;
       case 'export-records': await exportRecordsCsv(); break;
       case 'export-pay': await exportPayCsv(); break;
@@ -1606,6 +1448,8 @@
       else if (target.id === 'filterType') { ui.records.type = target.value; updateRecordsList(); }
       else if (target.id === 'recordDate') {
         const d = parseDateInput(target.value);
+        const hint = $('#recordDateWeekday');
+        if (hint) hint.textContent = d ? weekdayName(d) : '';
         if (d) setSheetType(recommendedType(d));
       }
       else if (target.id === 'setRoundDown') updateSettingsPreview();
@@ -1632,7 +1476,6 @@
     $('#confirmOverlay').addEventListener('click', (event) => {
       if (event.target === $('#confirmOverlay')) resolveConfirm(confirmState ? confirmState.info : false);
     });
-    $('#timerOverlay').addEventListener('click', (event) => { if (event.target === $('#timerOverlay')) closeTimerSheet(); });
     $('#importFile').addEventListener('change', async (event) => {
       const file = event.target.files && event.target.files[0];
       event.target.value = '';
@@ -1642,8 +1485,7 @@
     document.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape') return;
       if (!$('#confirmOverlay').hidden) { resolveConfirm(confirmState ? confirmState.info : false); return; }
-      if (!$('#recordOverlay').hidden) { closeRecordSheet(false); return; }
-      if (!$('#timerOverlay').hidden) closeTimerSheet();
+      if (!$('#recordOverlay').hidden) { closeRecordSheet(); return; }
     });
   }
 
@@ -1664,7 +1506,6 @@
   }
 
   function tick() {
-    if (state.session) updateElapsedTexts();
     tickCount++;
     if (tickCount % 20 === 0) updateTopDate();
   }

@@ -26,7 +26,6 @@
     <symbol id="i-yen" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m8.2 7.6 3.8 4.7 3.8-4.7M12 12.3V17M8.7 13.2h6.6M8.7 15.6h6.6"/></symbol>
     <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h8M17 7h3M4 17h3M12 17h8"/><circle cx="14.5" cy="7" r="2.3"/><circle cx="9.5" cy="17" r="2.3"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
-    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4.2L19 9.2 14.8 5 4 15.8z"/><path d="m12.9 6.9 4.2 4.2"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.2 7V4.5h5.6V7M6.8 7l.8 12.5h8.8L17.2 7M10 10.5v5.5M14 10.5v5.5"/></symbol>
     <symbol id="i-left" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></symbol>
@@ -64,19 +63,6 @@
       <section id="view-settings" class="view" aria-label="设置" hidden></section>
     </main>
 
-    <!-- Floating timer dock: shown on non-overview tabs while a timer is running. -->
-    <button id="timerDock" class="timer-dock" type="button" data-action="open-timer-sheet" aria-label="查看正在进行的计时" hidden>
-      <span class="timer-dock-left">
-        <span class="pulse-dot" aria-hidden="true"></span>
-        <span class="timer-dock-text">
-          <span class="timer-dock-title">正在计时</span>
-          <span class="timer-dock-meta" id="timerDockMeta"></span>
-        </span>
-      </span>
-      <span class="timer-dock-time" data-live-elapsed>00:00:00</span>
-      <span class="timer-dock-manage">管理</span>
-    </button>
-
     <nav class="tabbar" aria-label="主导航">
       <button class="tab is-active" type="button" data-tab="overview" aria-label="总览" aria-current="page">
         <span class="tab-icon"><svg class="icon"><use href="#i-home"></use></svg></span><span class="tab-label">总览</span>
@@ -110,7 +96,10 @@
       </div>
       <form id="recordForm" novalidate autocomplete="off">
         <div class="sheet-scroll">
-          <label class="field-label" for="recordDate">日期</label>
+          <div class="field-head">
+            <label class="field-label" for="recordDate">日期</label>
+            <span class="field-hint" id="recordDateWeekday"></span>
+          </div>
           <input id="recordDate" class="input" type="date" autocomplete="off">
 
           <div class="field-head">
@@ -163,32 +152,6 @@
           <button class="btn btn-primary" id="recordSaveBtn" type="submit">保存记录</button>
         </div>
       </form>
-    </section>
-  </div>
-
-  <!-- Running timer options -->
-  <div id="timerOverlay" class="overlay" hidden>
-    <section class="sheet timer-sheet" role="dialog" aria-modal="true" aria-labelledby="timerSheetTitle" tabindex="-1">
-      <div class="sheet-handle" aria-hidden="true"></div>
-      <div class="sheet-head">
-        <div>
-          <p class="eyebrow">快捷计时</p>
-          <h2 id="timerSheetTitle">正在计时</h2>
-        </div>
-        <button class="icon-btn" type="button" data-action="close-timer-sheet" aria-label="关闭计时面板">
-          <svg class="icon"><use href="#i-close"></use></svg>
-        </button>
-      </div>
-      <div class="timer-sheet-time" data-live-elapsed>00:00:00</div>
-      <p class="timer-sheet-meta" id="timerSheetMeta"></p>
-      <div class="timer-sheet-tip">离开或关掉程序都不影响计时，回来后可以继续记录。</div>
-      <div class="timer-sheet-actions">
-        <button class="btn btn-primary btn-block" type="button" data-action="stop-timer">结束并保存</button>
-        <div class="row-actions">
-          <button class="btn btn-danger-ghost btn-block" type="button" data-action="abandon-timer">放弃本次计时</button>
-          <button class="btn btn-secondary btn-block" type="button" data-action="close-timer-sheet">继续计时</button>
-        </div>
-      </div>
     </section>
   </div>
 
